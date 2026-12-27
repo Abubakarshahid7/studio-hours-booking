@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio Hours · Studio calendar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;width:min(1180px,92%);font:16px/1.5 system-ui;color:#22272a;background:#f5f5f1}
+header,.row,form{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+header{padding:24px 0;font-size:23px;font-weight:750;letter-spacing:-1px;color:#302b61}
+small,label{font:600 12px/1.6 system-ui;letter-spacing:.06em;text-transform:uppercase}
+section{background:#302b61;color:white;margin-bottom:24px;border-radius:22px;padding:clamp(20px,4vw,48px);position:relative;overflow:hidden;isolation:isolate}
+section:after{content:'';position:absolute;right:-75px;top:-100px;width:380px;height:380px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 10px,#cdc6ff 11px 12px);opacity:.26;z-index:-1}
+h1{font-size:clamp(34px,5vw,64px);letter-spacing:-.06em;margin:0 0 12px;line-height:1.1}
+h2{letter-spacing:-.04em;font-size:24px;margin:6px 0 16px}
+section b{color:#cdc6ff;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+article,form,aside{background:white;border:1px solid #dedfda;border-radius:16px;padding:20px;overflow-wrap:anywhere;min-width:0}
+form,aside{margin:18px 0}
+form{align-items:end}
+label{display:grid;gap:5px;flex:1;min-width:min(145px,100%)}
+input,select,button{background:white;color:#302b61;border:1px solid #c6cbc8;border-radius:9px;font:500 15px system-ui;padding:11px;min-width:0;max-width:100%}
+button{background:#302b61;border-color:transparent;color:white;font-weight:650;cursor:pointer;padding-inline:18px}
+button:hover{opacity:.85}
+button:disabled{opacity:.45;cursor:default}
+.line{border-top:1px solid #e6e6e1;padding:14px 0}
+.line b{display:block}
+output{color:#302b61;font-weight:650;display:block;margin-bottom:10px}
+footer{padding:24px 0;color:#626667;font-size:13px}
+figure{margin:0 0 16px;text-align:center;border-radius:10px;padding:20px}
+figure b{display:inline-block;background:#fff8e6;color:#302b61;width:100px;padding:20px 0;border-block:5px double;font:24px Georgia;box-shadow:8px 10px 16px #0002}
+</style>
+<header>◩ Studio Hours <small>Local workspace / Demo</small></header>
+<output role="status"></output><main>Loading…</main>
+<footer>Studio Hours · Portfolio edition by Abubakar Shahid · Use sample data only</footer>
+<script>
+const main=document.querySelector('main')
+const notice=document.querySelector('output')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const money=n=>'Rs '+n.toLocaleString('en-US')
+let state,busy=false
+async function sync(body){
+  if(busy)return
+  busy=true
+  main.inert=true
+  try{
+    const response=await fetch('/api',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.error)
+    state=result
+    notice.textContent=body?'Saved successfully.':''
+    draw()
+    return true
+  }catch(error){
+    notice.textContent=error.message
+    window.scrollTo(0,0)
+  }finally{busy=false;main.inert=false}
+}
+let day,guest='',service='Portrait'
+function draw(){
+  day ||= state.min
+  const active=state.sessions.filter(s=>!s.cancelled)
+  const free=state.slots.filter(time=>!active.some(s=>s.day===day && s.time===time))
+  main.innerHTML=`<section><h1>Studio calendar</h1><b>${free.length} openings · ${day}</b><br>60 minutes per session · Pakistan time</section>
+  <form><label>Session date<input name="day" type="date" required min="${state.min}" max="${state.max}" value="${day}"></label>
+  <label>Session type<select name="service">${['Portrait','Product','Family'].map(s=>`<option ${service===s?'selected':''}>${s}</option>`).join('')}</select></label>
+  <label>Guest<input name="guest" maxlength="60" required></label>
+  ${free.length?`<label>Time<select name="time">${free.map(t=>'<option>'+t+'</option>').join('')}</select></label><button>Reserve hour</button>`:'Fully booked'}</form>
+  <aside><h2>Upcoming · ${active.length}</h2>${active.map(s=>`<div class="line row"><b>${s.day} / ${s.time}</b>${esc(s.guest)} · ${s.service}<button data-id="${s.id}">Cancel session</button></div>`).join('')||'No sessions scheduled.'}</aside>`
+  main.querySelector('[name=guest]').value=guest
+}
+main.oninput=e=>{
+  if(e.target.name==='guest')guest=e.target.value
+  if(e.target.name==='service')service=e.target.value
+}
+main.onchange=e=>{
+  if(e.target.name==='day' && e.target.validity.valid){day=e.target.value;draw()}
+}
+main.onsubmit=async e=>{
+  e.preventDefault()
+  if(await sync({action:'book',...Object.fromEntries(new FormData(e.target))})){guest='';draw()}
+}
+main.onclick=e=>{
+  if(e.target.dataset.id && confirm('Release this session?'))sync({action:'cancel',id:Number(e.target.dataset.id)})
+}
+sync()
+</script>
+</html>
